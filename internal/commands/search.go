@@ -34,6 +34,8 @@ var searchCmd = &cobra.Command{
 }
 
 func init() {
+	searchCmd.Flags().Bool("raw", false, "Export original Slack matches and completeness metadata as JSON")
+	searchCmd.Flags().Bool("all", false, "Fetch all available search pages (requires --raw; ignores --limit)")
 	searchCmd.Flags().IntP("limit", "n", 20, "Maximum number of results")
 	searchCmd.Flags().String("from", "", "Filter messages from a specific user (handle or user ID)")
 	searchCmd.Flags().String("sort", "relevance", "Sort order: relevance or recent")
@@ -57,6 +59,12 @@ func validateSearchArgs(cmd *cobra.Command, args []string) error {
 
 // runSearch searches Slack messages and renders the results.
 func runSearch(cmd *cobra.Command, args []string) error {
+	if raw, _ := cmd.Flags().GetBool("raw"); raw {
+		return runRawSearch(cmd, args)
+	}
+	if all, _ := cmd.Flags().GetBool("all"); all {
+		return fmt.Errorf("--all requires --raw")
+	}
 	from, _ := cmd.Flags().GetString("from")
 	sortFlag, _ := cmd.Flags().GetString("sort")
 	limit, _ := cmd.Flags().GetInt("limit")

@@ -27,6 +27,7 @@ var messageCmd = &cobra.Command{
 }
 
 func init() {
+	messageCmd.Flags().Bool("raw", false, "Export the complete thread as original Slack messages with completeness metadata")
 	messageCmd.Flags().String("channel", "", "Channel name or ID")
 	messageCmd.Flags().String("ts", "", "Message timestamp")
 	messageCmd.Flags().Bool("download-files", false, "Download file attachments to disk")
@@ -41,6 +42,9 @@ func init() {
 // or by --channel + --ts flags, resolves users, formats the output, and
 // optionally caches the result.
 func runMessage(cmd *cobra.Command, args []string) error {
+	if raw, _ := cmd.Flags().GetBool("raw"); raw {
+		return runRawMessage(cmd, args)
+	}
 	channelFlag, _ := cmd.Flags().GetString("channel")
 	tsFlag, _ := cmd.Flags().GetString("ts")
 
