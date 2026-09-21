@@ -253,7 +253,7 @@ completion silently falls back to the last cached list or offers nothing.
 | Flag | Description |
 |------|-------------|
 | `-o`, `--output` | Output format: `json` or `table` (default: auto-detected; table in TTY, json when piped) |
-| `--no-cache` | Skip cache for this request |
+| `--no-cache` | Skip result and display-name cache reads and writes |
 | `--debug` | Enable debug logging to stderr |
 | `-d`, `--derived` | Derived data directory (default: `~/.local/share/lambdal/derived/slack-cli`) |
 | `--version` | Show version information |
@@ -833,7 +833,9 @@ that stub the Slack API via `httptest`:
 SLACK_BASE_URL=http://127.0.0.1:12345/api slack-cli saved
 ```
 
-To skip the cache for a request, pass the `--no-cache` flag:
+To skip both the result cache and display-name cache for a request, pass the
+`--no-cache` flag. For history and thread reads, name-cache failures preserve
+fetched messages and report a warning on stderr, including in JSON output:
 
 ```sh
 slack-cli message 'https://...' --no-cache

@@ -72,6 +72,9 @@ func setupClient() (*api.Client, *users.UserResolver, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if NoCache {
+		return client, users.NewUncachedUserResolver(client), nil
+	}
 	resolver, err := users.NewUserResolver(client)
 	if err != nil {
 		return nil, nil, fmt.Errorf("creating user resolver: %w", err)

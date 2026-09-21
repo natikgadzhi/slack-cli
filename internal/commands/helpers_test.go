@@ -1,6 +1,9 @@
 package commands
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -445,5 +448,30 @@ func TestExactlyOneArg_NoExamples(t *testing.T) {
 	msg := err.Error()
 	if strings.Contains(msg, "Examples:") {
 		t.Errorf("should not include Examples section when none provided, got: %s", msg)
+	}
+}
+
+func TestSetupClientNoCacheBypassesUserCache(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users.info" {
+			t.Errorf("unexpected endpoint %s", r.URL.Path)
+		}
+		_, _ = fmt.Fprint(w, `{"ok":true,"user":{"real_name":"Alice"}}`)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("SLACK_BASE_URL", server.URL)
+	t.Setenv("SLACK_XOXC", "xoxc-test")
+	t.Setenv("SLACK_XOXD", "xoxd-test")
+	t.Setenv("SLACK_USER_CACHE", t.TempDir())
+	previous := NoCache
+	NoCache = true
+	t.Cleanup(func() { NoCache = previous })
+	_, resolver, err := setupClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := resolver.ResolveUsers([]map[string]any{{"user": "U111"}})
+	if err != nil || messages[0]["user"] != "Alice" {
+		t.Fatalf("--no-cache used filesystem: messages=%v err=%v", messages, err)
 	}
 }
