@@ -146,6 +146,42 @@ slack-cli message 'https://yourteam.slack.com/archives/C12345/p1741234567123456'
 slack-cli message --channel general --ts 1741234567.123456
 ```
 
+### Export complete messages for an importer
+
+Use `--raw` on `channels get`, `message`, or `search` to emit a JSON envelope
+containing the original Slack message objects. Raw output preserves text markup,
+IDs, exact timestamps, structured blocks, attachments, and any permalinks Slack
+returns. It bypasses display-name resolution, formatting, and derived-file caches.
+`message --raw` always fetches the complete thread. On history and search,
+`--all` follows all available pages and ignores `--limit`.
+
+```sh
+slack-cli channels get C12345678 --raw --all --with-replies --since 2026-01-01
+slack-cli message --channel C12345678 --ts 1741234567.123456 --raw
+slack-cli search "in:engineering after:2026-01-01" --raw --all
+```
+
+```json
+{"messages": [], "complete": true, "has_more": false}
+```
+
+A capped result has `complete: false` and `has_more: true`. Cursor-based results
+also include `next_cursor` when available; search includes `total`. Search can
+return at most 100 pages of 100 matches. Partition the query into smaller time
+ranges when that cap produces an incomplete export. Completeness describes the
+API result set, not messages removed by Slack retention or hidden by search
+visibility and search filters.
+
+History with `--with-replies` adds a `replies` array to roots with replies; the
+root itself is excluded from that array. Thread export puts the root and all
+replies directly in `messages`. A failed history, thread, or search page returns
+a nonzero exit status and an error on stderr, with no partial JSON on stdout.
+An empty successful export returns an empty `messages` array.
+
+Raw mode always emits JSON and cannot be combined with table output,
+`--with-pins`, `--download-files`, `--derived`, or `--context`. Existing output
+formats are unchanged unless `--raw` is requested.
+
 ### Explore channels and people
 
 ```sh
@@ -304,6 +340,7 @@ slack-cli message --channel C12345 --ts 1741234567.123456 -o json
 |------|---------|-------------|
 | `--channel` | | Channel name or ID (use with `--ts` instead of a URL) |
 | `--ts` | | Message timestamp (use with `--channel` instead of a URL) |
+| `--raw` | `false` | Export the complete thread as original Slack messages with completeness metadata |
 | `--download-files` | `false` | Download file attachments to disk |
 | `--download-dir` | `slack-files` | Directory for downloaded files |
 
@@ -356,6 +393,8 @@ slack-cli channels get general -o json
 | `--until` | | End time |
 | `-n`, `--limit` | `50` | Maximum number of messages to fetch |
 | `--with-replies` | `false` | Expand thread replies inline under each parent message |
+| `--raw` | `false` | Export original Slack messages with completeness metadata as JSON |
+| `--all` | `false` | Fetch every history page in the time range; requires `--raw`, ignores `--limit` |
 | `--with-pins` | `false` | Fetch and display pinned items and bookmarks |
 | `--download-files` | `false` | Download file attachments to disk |
 | `--download-dir` | `slack-files` | Directory for downloaded files |
@@ -639,6 +678,8 @@ slack-cli search "deployment failed" --context 3
 | `--from` | | Filter by user (handle or user ID) |
 | `--sort` | `relevance` | Sort order: `relevance` or `recent` |
 | `-C`, `--context` | `0` | Number of surrounding messages to fetch for each hit |
+| `--raw` | `false` | Export original Slack matches with completeness metadata as JSON |
+| `--all` | `false` | Fetch every available search page; requires `--raw`, ignores `--limit` |
 
 At least one of a query argument or `--from` is required.
 

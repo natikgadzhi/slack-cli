@@ -75,6 +75,11 @@ func init() {
 	channelCmd.Flags().Bool("download-files", false, "Download file attachments to disk")
 	channelCmd.Flags().String("download-dir", "slack-files", "Directory for downloaded files")
 
+	for _, cmd := range []*cobra.Command{channelsGetCmd, channelCmd} {
+		cmd.Flags().Bool("raw", false, "Export original Slack messages and completeness metadata as JSON")
+		cmd.Flags().Bool("all", false, "Fetch all history pages within the time range (requires --raw; ignores --limit)")
+	}
+
 	// Complete the channel name/ID argument from the user's channel list.
 	channelsGetCmd.ValidArgsFunction = completeChannelNames
 	channelCmd.ValidArgsFunction = completeChannelNames
@@ -88,6 +93,12 @@ func init() {
 // runChannel fetches messages from a Slack channel with optional time range
 // and limit. Shows a progress indicator on stderr during pagination.
 func runChannel(cmd *cobra.Command, args []string) error {
+	if raw, _ := cmd.Flags().GetBool("raw"); raw {
+		return runRawChannel(cmd, args)
+	}
+	if all, _ := cmd.Flags().GetBool("all"); all {
+		return fmt.Errorf("--all requires --raw")
+	}
 	nameOrID := args[0]
 
 	format := output.Resolve(cmd)
