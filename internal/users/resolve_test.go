@@ -653,3 +653,22 @@ func TestUncachedResolverSkipsReadsAndWrites(t *testing.T) {
 		t.Fatalf("cache was changed: %s err=%v", data, err)
 	}
 }
+
+func TestUncachedResolverLooksUpEachUserOnce(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"ok":true,"user":{"real_name":"Alice"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	resolver := NewUncachedUserResolver(api.NewClient("xoxc-test", "xoxd-test", api.WithBaseURL(srv.URL)))
+	for range 3 {
+		result, err := resolver.ResolveUsers([]map[string]any{{"user": "U111"}})
+		if err != nil || result[0]["user"] != "Alice" || resolver.DisplayName("U111") != "Alice" {
+			t.Fatalf("result=%v err=%v", result, err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("users.info calls = %d, want 1", got)
+	}
+}
