@@ -887,6 +887,8 @@ slack-cli message 'https://...' --no-cache
 Thank you to everyone who has contributed to slack-cli:
 
 - [Matt Smith (@lambdamatt)](https://github.com/lambdamatt)
+- [@mahirhir](https://github.com/mahirhir)
+- [Andrew Delikat (@delikat)](https://github.com/delikat)
 
 ## Dev
 

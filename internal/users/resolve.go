@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -23,6 +24,11 @@ type UserResolver struct {
 	client    *api.Client
 	cachePath string
 	noCache   bool
+
+	// memory replaces the on-disk cache when noCache is set, so one run looks
+	// up each user once instead of once per ResolveUsers or DisplayName call.
+	memoryMu sync.Mutex
+	memory   map[string]string
 }
 
 // NewUserResolver creates a UserResolver that uses the given API client
@@ -39,7 +45,8 @@ func NewUserResolver(client *api.Client) (*UserResolver, error) {
 }
 
 // NewUncachedUserResolver resolves display names without reading or writing
-// any on-disk cache. Useful when the caller requests --no-cache.
+// any on-disk cache. Names are still kept in memory for the life of the
+// resolver. Useful when the caller requests --no-cache.
 func NewUncachedUserResolver(client *api.Client) *UserResolver {
 	return &UserResolver{client: client, noCache: true}
 }
@@ -141,7 +148,11 @@ func (r *UserResolver) ResolveUsers(messages []map[string]any) ([]map[string]any
 // If the file does not exist, an empty cache is returned.
 func (r *UserResolver) loadCache() (map[string]string, error) {
 	if r.noCache {
-		return make(map[string]string), nil
+		r.memoryMu.Lock()
+		defer r.memoryMu.Unlock()
+		cache := make(map[string]string, len(r.memory))
+		maps.Copy(cache, r.memory)
+		return cache, nil
 	}
 	data, err := os.ReadFile(r.cachePath)
 	if err != nil {
@@ -162,6 +173,12 @@ func (r *UserResolver) loadCache() (map[string]string, error) {
 // directories if needed.
 func (r *UserResolver) saveCache(cache map[string]string) error {
 	if r.noCache {
+		r.memoryMu.Lock()
+		defer r.memoryMu.Unlock()
+		if r.memory == nil {
+			r.memory = make(map[string]string, len(cache))
+		}
+		maps.Copy(r.memory, cache)
 		return nil
 	}
 	dir := filepath.Dir(r.cachePath)
