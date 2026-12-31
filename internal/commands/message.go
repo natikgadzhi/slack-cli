@@ -108,7 +108,7 @@ func runMessage(cmd *cobra.Command, args []string) error {
 
 	// Resolve user IDs to display names.
 	messages, err = resolver.ResolveUsers(messages)
-	if err != nil && !output.IsJSON(format) {
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "warning: user resolution failed: %v\n", err)
 	}
 

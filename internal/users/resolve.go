@@ -22,6 +22,7 @@ import (
 type UserResolver struct {
 	client    *api.Client
 	cachePath string
+	noCache   bool
 }
 
 // NewUserResolver creates a UserResolver that uses the given API client
@@ -35,6 +36,12 @@ func NewUserResolver(client *api.Client) (*UserResolver, error) {
 		client:    client,
 		cachePath: cachePath,
 	}, nil
+}
+
+// NewUncachedUserResolver resolves display names without reading or writing
+// any on-disk cache. Useful when the caller requests --no-cache.
+func NewUncachedUserResolver(client *api.Client) *UserResolver {
+	return &UserResolver{client: client, noCache: true}
 }
 
 // DisplayName returns the display name for a single user ID, consulting the
@@ -66,7 +73,7 @@ func (r *UserResolver) DisplayName(uid string) string {
 func (r *UserResolver) ResolveUsers(messages []map[string]any) ([]map[string]any, error) {
 	cache, err := r.loadCache()
 	if err != nil {
-		return nil, err
+		return messages, err
 	}
 
 	// Collect unique unknown user IDs.
@@ -109,10 +116,9 @@ func (r *UserResolver) ResolveUsers(messages []map[string]any) ([]map[string]any
 	}
 	_ = g.Wait()
 
+	var cacheErr error
 	if dirty {
-		if err := r.saveCache(cache); err != nil {
-			return nil, err
-		}
+		cacheErr = r.saveCache(cache)
 	}
 
 	// Build result with user fields replaced.
@@ -128,12 +134,15 @@ func (r *UserResolver) ResolveUsers(messages []map[string]any) ([]map[string]any
 		}
 		result = append(result, m)
 	}
-	return result, nil
+	return result, cacheErr
 }
 
 // loadCache reads the JSON cache file from disk.
 // If the file does not exist, an empty cache is returned.
 func (r *UserResolver) loadCache() (map[string]string, error) {
+	if r.noCache {
+		return make(map[string]string), nil
+	}
 	data, err := os.ReadFile(r.cachePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -152,6 +161,9 @@ func (r *UserResolver) loadCache() (map[string]string, error) {
 // saveCache writes the cache map to the JSON file, creating parent
 // directories if needed.
 func (r *UserResolver) saveCache(cache map[string]string) error {
+	if r.noCache {
+		return nil
+	}
 	dir := filepath.Dir(r.cachePath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("creating cache directory: %w", err)

@@ -211,7 +211,7 @@ func runChannel(cmd *cobra.Command, args []string) error {
 
 	// Resolve user IDs to display names.
 	allMessages, err = resolver.ResolveUsers(allMessages)
-	if err != nil && !output.IsJSON(format) {
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "warning: user resolution failed: %v\n", err)
 	}
 
@@ -349,7 +349,10 @@ func expandThreadReplies(client *api.Client, resolver *users.UserResolver, messa
 		// Skip the first element (the parent message itself).
 		rawReplies = rawReplies[1:]
 
-		rawReplies, _ = resolver.ResolveUsers(rawReplies)
+		rawReplies, err = resolver.ResolveUsers(rawReplies)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "warning: user resolution failed: %v\n", err)
+		}
 
 		replies := make([]formatting.Message, 0, len(rawReplies))
 		for _, r := range rawReplies {

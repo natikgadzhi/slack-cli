@@ -606,3 +606,50 @@ func TestResolveUsers_ConcurrentFetch(t *testing.T) {
 		t.Errorf("max inflight requests = %d, expected at least 2 for concurrent execution", peak)
 	}
 }
+
+func TestResolveUsers_CacheReadFailurePreservesMessages(t *testing.T) {
+	resolver, _ := newTestResolver(t, map[string]string{"U111": "Alice"})
+	resolver.cachePath = t.TempDir() // Reading a directory fails on every supported OS.
+	messages := []map[string]any{{"user": "U111", "text": "keep me", "ts": "1.000001"}}
+	result, err := resolver.ResolveUsers(messages)
+	if err == nil || len(result) != 1 || result[0]["text"] != "keep me" {
+		t.Fatalf("messages lost on cache read failure: result=%v err=%v", result, err)
+	}
+}
+
+func TestResolveUsers_CacheWriteFailurePreservesMessages(t *testing.T) {
+	resolver, _ := newTestResolver(t, map[string]string{"U111": "Alice"})
+	if err := os.WriteFile(resolver.cachePath, []byte(`{}`), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(resolver.cachePath, 0o600) })
+	messages := []map[string]any{{"user": "U111", "text": "keep me", "ts": "1.000001"}}
+	result, err := resolver.ResolveUsers(messages)
+	if err == nil && os.Geteuid() == 0 {
+		t.Skip("root bypasses file write permissions")
+	}
+	if err == nil || len(result) != 1 || result[0]["text"] != "keep me" || result[0]["user"] != "Alice" {
+		t.Fatalf("messages lost on cache write failure: result=%v err=%v", result, err)
+	}
+	if messages[0]["user"] != "U111" {
+		t.Fatal("input was mutated")
+	}
+}
+
+func TestUncachedResolverSkipsReadsAndWrites(t *testing.T) {
+	base, _ := newTestResolver(t, map[string]string{"U111": "Alice"})
+	if err := os.WriteFile(base.cachePath, []byte(`{"U111":"stale"}`), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(base.cachePath, 0o600) })
+	resolver := NewUncachedUserResolver(base.client)
+	resolver.cachePath = base.cachePath
+	result, err := resolver.ResolveUsers([]map[string]any{{"user": "U111"}})
+	if err != nil || result[0]["user"] != "Alice" || resolver.DisplayName("U111") != "Alice" {
+		t.Fatalf("uncached resolver used disk: result=%v err=%v", result, err)
+	}
+	data, err := os.ReadFile(base.cachePath)
+	if err != nil || string(data) != `{"U111":"stale"}` {
+		t.Fatalf("cache was changed: %s err=%v", data, err)
+	}
+}
